@@ -1,0 +1,719 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Shift Log</title>
+<meta name="robots" content="noindex">
+<meta name="claude:search" content="A personal work log for a GO bus operator: each day records the scheduled crew report, finish and crew value, the buses driven with actual times, odometer kilometres and any defects, reports, days off worked and holidays. It works out regular, overtime, weekly overtime, holiday hours and shift premiums for each Saturday-to-Friday pay period and for the year, with editable pay rules, a dated pay-rate history with per-day rate edits and pay estimates, copy and CSV export. It looks like a transit trip sheet with a red header band and large numbers, and works on phone and laptop like a timesheet or driver's daily log.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: plain, sturdy, a working tool for the end of a long shift.
+   IDEA: a GO bus operator's crew sheet and trip log, signed off each pay period.
+   PICTURE: the day's entry form itself, with the paid result set large like a destination sign.
+   COLOUR and TYPE: transit red band, white sheet, ink text, school-bus yellow only for overtime and premiums; Overpass (highway-sign lettering).
+   LAYOUT: one calm column up to 900px; red header with tabs; result card under the form; tables stack on phones. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121417);--ink:light-dark(#16181d,#eef0f3);--mute:light-dark(#5d6470,#9aa2ad);--panel:light-dark(#f3f1ed,#1c1f24);--line:light-dark(#dcd8d0,#2e333a);--red:#c8102e;--red2:light-dark(#a00d25,#e0334d);--yel:#ffc72c;--ok:light-dark(#1d6b3c,#7fd3a0)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Overpass,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip;font-variant-numeric:tabular-nums}
+.wrap{max-width:900px;margin:0 auto;padding:0 max(4vw,16px)}
+button,input,select,textarea{font:inherit;color:inherit}
+input,select,textarea{font-size:16px;background:var(--bg);border:1.5px solid var(--line);border-radius:10px;padding:10px 12px;width:100%;min-height:44px}
+input[type=checkbox]{width:22px;height:22px;min-height:0;accent-color:var(--red);flex:none;margin:0}
+input:focus-visible,select:focus-visible,button:focus-visible,a:focus-visible,tr:focus-visible{outline:3px solid var(--yel);outline-offset:2px}
+label{display:block;font-size:14px;font-weight:600;color:var(--mute);margin-bottom:4px}
+.btn{min-height:44px;padding:10px 18px;border-radius:10px;border:1.5px solid var(--line);background:var(--panel);font-weight:600;cursor:pointer}
+.btn.pri{background:var(--red);border-color:var(--red);color:#fff}
+.btn.ghost{background:transparent}
+.btn.danger{color:var(--red2);background:transparent}
+.hide{display:none!important}
+.hint{font-size:14px;color:var(--mute);margin:8px 0 0}
+.row2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+.g{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.full{grid-column:1/-1}
+.chk{display:flex;align-items:center;gap:10px;min-height:44px;color:var(--ink);font-size:16px;font-weight:400;margin:0;cursor:pointer}
+.chk small{color:var(--mute);margin-left:auto;white-space:nowrap}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start!important}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<style>
+header{background:var(--red);color:#fff}
+header .wrap{padding-top:22px}
+.top{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap}
+h1{font-size:clamp(32px,6vw,44px);line-height:1.05;margin:0;font-weight:800;letter-spacing:-.01em}
+.sub{margin:4px 0 0;opacity:.9}
+#sync{font-size:13px;background:rgba(0,0,0,.22);padding:4px 10px;border-radius:99px;white-space:nowrap}
+nav{display:flex;gap:4px;margin-top:18px;flex-wrap:wrap}
+nav a{color:#fff;text-decoration:none;font-weight:700;padding:10px 14px 12px;border-radius:10px 10px 0 0;min-height:44px}
+nav a[aria-current=page]{background:var(--bg);color:var(--ink)}
+</style>
+<header><div class="wrap">
+  <div class="top"><div><h1>Shift log</h1><p class="sub">GO bus crews, hours and kilometres, ready for payday.</p></div><span id="sync">Starting…</span></div>
+  <nav><a href="#log" data-v="log">Log a day</a><a href="#period" data-v="period">Pay period</a><a href="#year" data-v="year">Year</a><a href="#rules" data-v="rules">Settings</a></nav>
+</div></header>
+
+<style>
+main{padding:24px 0 56px}
+.seg{display:grid;grid-template-columns:1fr 1fr;border:1.5px solid var(--line);border-radius:12px;padding:4px;gap:4px;background:var(--panel)}
+.seg button{border:0;border-radius:9px;min-height:44px;background:transparent;font-weight:700;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.flag{margin:12px 0 0;padding:10px 14px;border-radius:10px;background:var(--panel);border-left:5px solid var(--yel);font-weight:600}
+.box{border:1.5px solid var(--line);border-radius:14px;padding:14px;margin-top:14px;background:var(--panel)}
+.box h3{margin:0 0 10px;font-size:17px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.box .note{font-size:14px;color:var(--mute);margin-top:8px}
+.sect{margin:22px 0 0;font-size:19px}
+.warn{color:var(--red2);font-weight:600}
+.sign{margin-top:20px;border-radius:16px;background:#16181d;color:#fff;padding:18px 20px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.sign div span{display:block;font-size:13px;color:#b9c0ca}
+.sign b{font-size:clamp(26px,6vw,38px);line-height:1.1;font-weight:800;white-space:nowrap}
+.sign .ot b{color:var(--yel)}
+.sign small{display:block;color:#b9c0ca;font-size:13px}
+.sign p{grid-column:1/-1;margin:0;padding-top:10px;border-top:1px solid #353a42;font-size:14px;color:#d7dce3}
+.sign p:empty{display:none}
+.rrow{grid-column:1/-1;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px 16px;padding-top:10px;border-top:1px solid #353a42}
+.rrow span{color:#b9c0ca;font-size:14px}
+.rrow strong{font-size:18px;white-space:nowrap}
+.rrow em{font-style:normal;font-size:13px;color:var(--yel);margin-left:6px}
+.pen{background:#2a2e35;border:1px solid #454b55;color:#fff;border-radius:8px;min-width:36px;min-height:36px;font-size:16px;cursor:pointer;margin-left:4px;vertical-align:middle}
+#rateEdit{flex:1 1 100%}
+.rbtns{display:flex;gap:8px}.rbtns input{flex:1;background:#fff;color:#16181d}.rbtns .btn{flex:none}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
+.actions .pri{flex:1 1 200px}
+#msg{min-height:24px;margin-top:10px;font-weight:600}
+#msg.ok{color:var(--ok)}
+@media(max-width:480px){.sign{grid-template-columns:1fr 1fr}.sign .km{grid-column:1/-1}}
+</style>
+<main class="wrap">
+<section id="v-log">
+  <div class="row2">
+    <div><label for="fDate">Date the shift started</label><input type="date" id="fDate"></div>
+    <div><label>Day</label><div class="seg" id="segKind" role="group" aria-label="Day type"><button type="button" data-k="work">Worked</button><button type="button" data-k="holoff">Holiday off</button></div></div>
+  </div>
+  <p class="flag hide" id="ghFlag">Not connected to GitHub yet. Days are kept on this device until you connect in <a href="#rules">Settings</a>.</p>
+  <p class="flag hide" id="holFlag"></p>
+  <p class="hint" id="editing"></p>
+
+  <div id="workPart">
+    <div class="row2" style="margin-top:14px">
+      <div><label>Shift type</label><div class="seg" id="segType" role="group" aria-label="Shift type"><button type="button" data-t="full">Straight</button><button type="button" data-t="split">Split</button></div></div>
+      <div style="display:flex;align-items:flex-end"><label class="chk"><input type="checkbox" id="fDayOff"> Worked a scheduled day off</label></div>
+    </div>
+    <p class="hint" id="typeHint"></p>
+
+    <h2 class="sect">Scheduled crew</h2>
+    <div class="box">
+      <div class="g">
+        <div class="full"><label for="fRun">Crew / run number (optional)</label><input id="fRun" placeholder="e.g. 4021"></div>
+        <div><label for="fSs">Scheduled first report</label><input id="fSs" type="time"></div>
+        <div><label for="fSe">Scheduled last finish</label><input id="fSe" type="time"></div>
+        <div class="full"><label for="fCv">Crew value (hours, e.g. 8:15)</label><input id="fCv" inputmode="decimal" placeholder="8:15"></div>
+      </div>
+      <p class="note">Your guaranteed hours for the crew. It already includes the 15 min circle check and loading time. Leave the schedule blank for extra or unscheduled work, and your actual time is used instead.</p>
+    </div>
+
+    <h2 class="sect">What you drove</h2>
+    <div id="pieces"></div>
+    <button type="button" class="btn ghost" id="addPiece" style="margin-top:12px;width:100%">+ Add another bus or piece</button>
+
+    <div class="row2" style="margin-top:14px">
+      <div><label for="fRep">Collision / incident reports (min)</label><input id="fRep" inputmode="numeric" placeholder="0"></div>
+      <div><label for="fNote">Note (optional)</label><input id="fNote" placeholder="Detour, delay reason…"></div>
+    </div>
+  </div>
+
+  <div id="holPart" class="hide">
+    <div class="box"><label for="fHolH">Holiday pay hours</label><input id="fHolH" inputmode="decimal">
+      <p class="note">Use this for a stat holiday you didn't work, or a lieu day taken instead. It's usually 8 hours, or 10 if you have three scheduled days off.</p></div>
+    <div style="margin-top:14px"><label for="fNote2">Note (optional)</label><input id="fNote2"></div>
+  </div>
+
+  <div class="sign" aria-live="polite">
+    <div><span>Regular</span><b id="rReg">0:00</b><small id="rRegDec">0.00 h</small></div>
+    <div class="ot"><span id="rOtLbl">Overtime</span><b id="rOt">0:00</b><small id="rOtNote">time and a half</small></div>
+    <div class="km"><span>Kilometres</span><b id="rKm">0</b><small id="rBuses">no bus yet</small></div>
+    <p id="rBreak"></p>
+    <div class="rrow">
+      <div id="rateView"><span>Pay rate</span> <strong id="rRate">—</strong> <button type="button" class="pen" id="rEdit" aria-label="Edit pay rate for this day">✎</button><em id="rEdited"></em></div>
+      <div id="rPayBox"><span>Est. day pay</span> <strong id="rPay">—</strong></div>
+      <div id="rateEdit" class="hide">
+        <label for="rOv" style="color:#b9c0ca">Rate for this day only ($/h)</label>
+        <div class="rbtns"><input id="rOv" inputmode="decimal"><button type="button" class="btn pri" id="rOvOk">Apply</button><button type="button" class="btn ghost" id="rOvX" style="color:#fff">Cancel</button></div>
+        <button type="button" class="btn ghost hide" id="rOvReset" style="color:#fff;margin-top:8px">Use the standard rate</button>
+      </div>
+    </div>
+  </div>
+  <div class="actions"><button class="btn pri" id="save">Save day</button><button class="btn danger hide" id="del">Delete this day</button></div>
+  <div id="msg" role="status"></div>
+</section>
+
+<style>
+.phead{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.phead h2{margin:0;font-size:clamp(22px,4.6vw,30px);line-height:1.15;text-align:center;text-wrap:balance}
+.phead .btn{flex:none;width:48px;padding:0;font-size:22px}
+.payday{text-align:center;color:var(--mute);margin:4px 0 18px}
+.tot{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:18px}
+.tot div{background:var(--panel);border-radius:12px;padding:12px 14px}
+.tot span{display:block;font-size:13px;color:var(--mute)}
+.tot b{font-size:clamp(20px,4.6vw,28px);font-weight:800;white-space:nowrap}
+.tot .big{background:var(--red);color:#fff}.tot .big span{color:#ffd6dc}
+.tot .o b{color:light-dark(#8a6400,var(--yel))}
+.tot small{display:block;font-size:13px;color:var(--mute)}
+@media(max-width:520px){.tot{grid-template-columns:1fr 1fr}}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:10px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:13px;color:var(--mute);font-weight:600}
+td.n,th.n{text-align:right;white-space:nowrap}
+tbody tr.click{cursor:pointer}tbody tr.click:hover{background:var(--panel)}
+tfoot td{font-weight:800;border-bottom:0}
+.tag{display:inline-block;font-size:12px;font-weight:700;padding:1px 8px;border-radius:99px;background:var(--panel);border:1px solid var(--line);margin:0 4px 2px 0;white-space:nowrap}
+.tag.s{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.tag.h{background:var(--yel);color:#16181d;border-color:var(--yel)}
+.empty{padding:28px;text-align:center;color:var(--mute);background:var(--panel);border-radius:14px}
+.times{white-space:nowrap}
+.smsg{margin-top:10px;font-weight:600}
+.deflist{margin:8px 0 0;padding:0;list-style:none}
+.deflist li{padding:10px 12px;border-left:5px solid var(--yel);background:var(--panel);border-radius:8px;margin-bottom:8px}
+</style>
+<section id="v-period" class="hide">
+  <div class="phead"><button class="btn" id="pPrev" aria-label="Previous pay period">‹</button><h2 id="pTitle"></h2><button class="btn" id="pNext" aria-label="Next pay period">›</button></div>
+  <p class="payday" id="pPay"></p>
+  <div class="tot" id="pTot"></div>
+  <div id="pTable"></div>
+  <div id="pDef"></div>
+  <div class="actions"><button class="btn pri" id="pCopy">Copy summary</button><button class="btn" id="pCsv">Download CSV</button><button class="btn ghost" id="pToday">Current period</button></div>
+  <div id="pMsg" class="smsg" role="status"></div>
+  <p class="hint">Tap a day to open and edit it. Overtime includes weekly overtime past 40 regular hours in a Saturday–Friday week. Night, Sunday and spread are flat premiums per shift.</p>
+</section>
+
+<section id="v-year" class="hide">
+  <div class="phead"><button class="btn" id="yPrev" aria-label="Previous year">‹</button><h2 id="yTitle"></h2><button class="btn" id="yNext" aria-label="Next year">›</button></div>
+  <p class="payday">Pay periods are grouped by the year their payday falls in, the same way your T4 is.</p>
+  <div class="tot" id="yTot"></div>
+  <div id="yTable"></div>
+  <div class="actions"><button class="btn pri" id="yCsv">Download year CSV</button><button class="btn" id="yCopy">Copy year summary</button><button class="btn ghost" id="allCsv">Download every entry</button></div>
+  <div id="yMsg" class="smsg" role="status"></div>
+</section>
+
+<style>
+.card{border:1.5px solid var(--line);border-radius:14px;padding:16px;margin-top:16px}
+.card h3{margin:0 0 4px;font-size:19px}
+.card .g{margin-top:12px;gap:12px}
+.hols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:20px;margin-top:8px}
+.lead{margin:0;font-size:clamp(22px,4.6vw,30px);line-height:1.15}
+.rates{list-style:none;margin:12px 0;padding:0}
+.rates li{display:flex;align-items:center;gap:12px;padding:8px 0;border-bottom:1px solid var(--line)}
+.rates li b{font-size:20px;white-space:nowrap}
+.rates li span{flex:1;color:var(--mute)}
+.rates li.cur span{color:var(--ink);font-weight:600}
+@media(max-width:600px){.card .g,.hols{grid-template-columns:1fr}}
+</style>
+<section id="v-rules" class="hide">
+  <div class="card" id="ghCard" style="margin-top:0;border-color:var(--red)">
+    <h3>GitHub connection</h3>
+    <p class="hint">Your days and pay rules are saved to your private GitHub repository, with a copy on this device so it works offline. Each device needs the token once.</p>
+    <div class="g">
+      <div><label for="gOwner">GitHub username</label><input id="gOwner" autocapitalize="off" autocomplete="off" spellcheck="false"></div>
+      <div><label for="gRepo">Repository</label><input id="gRepo" autocapitalize="off" autocomplete="off" spellcheck="false"></div>
+      <div class="full"><label for="gToken">Access token</label><input id="gToken" type="password" autocomplete="off" placeholder="github_pat_…"></div>
+    </div>
+    <div class="actions"><button type="button" class="btn pri" id="gSave">Connect</button><button type="button" class="btn ghost" id="gSync">Sync now</button><button type="button" class="btn danger" id="gForget">Remove from this device</button></div>
+    <div id="gMsg" class="smsg" role="status"></div>
+  </div>
+  <h2 class="lead" style="margin-top:28px">Metrolinx pay rules</h2>
+  <p class="hint">These start from the ATU Local 1587 collective agreement (2011–2014, the most recent one published online). Check the amounts against your current agreement and change them here. Every logged day is recalculated.</p>
+
+  <div class="card">
+    <h3>Pay schedule</h3>
+    <div class="g">
+      <div><label for="sAnchor">A pay period starts on (a Saturday)</label><input id="sAnchor" type="date"></div>
+      <div><label for="sLag">Payday, days after the period ends</label><input id="sLag" inputmode="numeric"></div>
+    </div>
+    <p class="hint" id="sSchedHint"></p>
+  </div>
+
+  <div class="card">
+    <h3>Overtime (time and a half)</h3>
+    <div class="g">
+      <div><label for="sWeek">Weekly overtime after (regular hours, Sat–Fri)</label><input id="sWeek" inputmode="decimal"></div>
+      <div><label for="sDelay">Late finish counts once it reaches (minutes)</label><input id="sDelay" inputmode="numeric"></div>
+    </div>
+    <p class="hint">Daily overtime is time before your scheduled first report, or after your scheduled last finish once the delay reaches the limit. All work on a scheduled day off is overtime.</p>
+  </div>
+
+  <div class="card">
+    <h3>Shift premiums (flat, per shift)</h3>
+    <div class="g">
+      <div><label for="sNight">Night shift ($, finishing 22:01–08:15)</label><input id="sNight" inputmode="decimal"></div>
+      <div><label for="sSun">Sunday shift ($)</label><input id="sSun" inputmode="decimal"></div>
+      <div><label for="sSpr">Spread / split ($)</label><input id="sSpr" inputmode="decimal"></div>
+      <div><label for="sSprH">Spread premium when the day is at least (hours)</label><input id="sSprH" inputmode="decimal"></div>
+    </div>
+    <p class="hint">The starting amounts are from 2011–2014 and have almost certainly gone up since.</p>
+  </div>
+
+  <div class="card">
+    <h3>Statutory holidays</h3>
+    <p class="hint">Hours worked on a checked day are paid at time and a half. Dates shown are for <span id="hYear"></span>.</p>
+    <div class="hols" id="hList"></div>
+    <div class="g">
+      <div><label for="sHolExtra">Other holiday dates (YYYY-MM-DD, commas)</label><input id="sHolExtra" placeholder="2027-09-30"></div>
+      <div><label for="sHolOff">Holiday off: usual pay hours</label><input id="sHolOff" inputmode="decimal"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Pay rates</h3>
+    <p class="hint">Each day uses the rate in effect on its date. Adding a raise with an earlier start date recalculates days already logged (handy for checking retro pay), and replaces any rate you edited on those days.</p>
+    <ul class="rates" id="rateList"></ul>
+    <div class="g" id="rateAdd">
+      <div><label for="rFrom">New rate starts on</label><input id="rFrom" type="date"></div>
+      <div><label for="rVal">Hourly rate ($)</label><input id="rVal" inputmode="decimal" placeholder="43.68"></div>
+      <div class="full"><button type="button" class="btn pri" id="rAddBtn" style="width:100%">Add pay rate</button></div>
+    </div>
+    <p class="hint">Estimates are gross pay before deductions, to compare with your pay stub.</p>
+  </div>
+  <div id="sMsg" class="smsg" role="status"></div>
+</section>
+</main>
+
+<script>
+{
+const DAY=864e5,LS='shiftlog.v1',LSP='shiftlog.pending',LSS='shiftlog.settings2';
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad=n=>String(n).padStart(2,'0');
+const todayStr=()=>{const d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
+const toUTC=s=>{const[y,m,d]=s.split('-').map(Number);return Date.UTC(y,m-1,d)};
+const fromUTC=t=>{const d=new Date(t);return d.getUTCFullYear()+'-'+pad(d.getUTCMonth()+1)+'-'+pad(d.getUTCDate())};
+const fd=(s,o)=>new Date(typeof s==='number'?s:toUTC(s)).toLocaleDateString('en-CA',{timeZone:'UTC',...o});
+const mins=t=>{if(!t)return null;const[h,m]=t.split(':').map(Number);return h*60+m};
+const hm=m=>{m=Math.round(m);return Math.floor(m/60)+':'+pad(m%60)};
+const dec=m=>(m/60).toFixed(2);
+const decOr=m=>m?dec(m):'';
+const kmf=n=>Math.round(n).toLocaleString('en-CA');
+const num=v=>{const n=parseFloat(v);return isFinite(n)&&n>0?n:0};
+const money=n=>'$'+n.toLocaleString('en-CA',{minimumFractionDigits:2,maximumFractionDigits:2});
+const parseHM=v=>{v=String(v||'').trim();if(!v)return null;if(v.includes(':')){const[h,m]=v.split(':').map(Number);return isFinite(h)?h*60+(m||0):null}const n=parseFloat(v);return isFinite(n)?Math.round(n*60):null};
+const blank=()=>({bus:'',start:'',end:'',kmStart:'',kmEnd:'',defect:''});
+const defects=e=>(e.pieces||[]).filter(p=>(p.defect||'').trim()).map(p=>({bus:(p.bus||'').trim(),text:p.defect.trim()}));
+const clone=o=>JSON.parse(JSON.stringify(o));
+
+/* ---------- holidays ---------- */
+function easter(y){const a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451),mo=Math.floor((h+l-7*m+114)/31),da=((h+l-7*m+114)%31)+1;return Date.UTC(y,mo-1,da)}
+const nthMon=(y,mo,n)=>{let t=Date.UTC(y,mo,1);while(new Date(t).getUTCDay()!==1)t+=DAY;return t+(n-1)*7*DAY};
+const HOLS=[
+  ['newyear','New Year’s Day',y=>Date.UTC(y,0,1),1],
+  ['family','Family Day',y=>nthMon(y,1,3),1],
+  ['goodfri','Good Friday',y=>easter(y)-2*DAY,1],
+  ['eastermon','Easter Monday',y=>easter(y)+DAY,0],
+  ['victoria','Victoria Day',y=>{let t=Date.UTC(y,4,24);while(new Date(t).getUTCDay()!==1)t-=DAY;return t},1],
+  ['canada','Canada Day',y=>Date.UTC(y,6,1),1],
+  ['civic','Civic Holiday',y=>nthMon(y,7,1),1],
+  ['labour','Labour Day',y=>nthMon(y,8,1),1],
+  ['truth','Truth and Reconciliation Day',y=>Date.UTC(y,8,30),0],
+  ['thanks','Thanksgiving',y=>nthMon(y,9,2),1],
+  ['remembrance','Remembrance Day',y=>Date.UTC(y,10,11),0],
+  ['xmas','Christmas Day',y=>Date.UTC(y,11,25),1],
+  ['boxing','Boxing Day',y=>Date.UTC(y,11,26),1]];
+
+/* ---------- settings ---------- */
+const DEF={anchor:'2026-11-21',lag:11,weekOtH:40,delay:10,night:5.75,sun:15,spr:14.75,sprH:11,hols:Object.fromEntries(HOLS.map(h=>[h[0],!!h[3]])),holExtra:'',holOffH:8,rates:[]};
+const mergeS=v=>{
+  const s={...DEF,...(v||{}),hols:{...DEF.hols,...((v&&v.hols)||{})}};
+  if(!Array.isArray(v&&v.rates))s.rates=num(v&&v.rate)?[{from:'',rate:num(v.rate),addedAt:0}]:[];
+  delete s.rate;return s;
+};
+const rateEntry=date=>{let best=null;for(const r of S.rates||[])if((r.from||'')<=date&&(!best||(r.from||'')>=(best.from||'')))best=r;return best};
+function dayRate(e){
+  const base=rateEntry(e.date),ov=e.rateOv;
+  if(ov&&num(ov.rate)&&(!base||(ov.at||0)>(base.addedAt||0)))return{rate:num(ov.rate),edited:true};
+  return{rate:base?num(base.rate):0,edited:false};
+}
+let S=mergeS(null);
+try{const v=JSON.parse(localStorage.getItem(LSS)||'null');if(v)S=mergeS(v)}catch(e){}
+const anchorT=()=>{try{return toUTC(S.anchor)}catch(e){return toUTC(DEF.anchor)}};
+function holidayName(date){
+  const y=+date.slice(0,4);
+  for(const[k,n,fn]of HOLS)if(S.hols[k]&&fromUTC(fn(y))===date)return n;
+  if((S.holExtra||'').split(/[\s,]+/).includes(date))return 'Holiday';
+  return '';
+}
+const weekKey=date=>{const a=anchorT();return fromUTC(a+Math.floor((toUTC(date)-a)/(7*DAY))*7*DAY)};
+const pIndex=s=>Math.floor((toUTC(s)-anchorT())/(14*DAY));
+const pRange=i=>{const st=anchorT()+i*14*DAY;return{start:fromUTC(st),end:fromUTC(st+13*DAY),pay:fromUTC(st+(13+(num(S.lag)||0))*DAY)}};
+
+/* ---------- calculations ---------- */
+function dayCalc(e){
+  const c={reg:0,ot:0,wot:0,hol:0,holOff:0,km:0,night:0,sun:0,spr:0,holName:holidayName(e.date),early:0,late:0,lateIgnored:0,worked:0,span:0,gaps:0,guar:false,rep:0};
+  if(e.kind==='holoff'){c.holOff=Math.round((e.holH!==''&&e.holH!=null?num(e.holH):num(S.holOffH))*60);return c}
+  const all=e.pieces||[],ps=all.filter(p=>p.start&&p.end);
+  all.forEach(p=>{const a=parseFloat(p.kmStart),b=parseFloat(p.kmEnd);if(isFinite(a)&&isFinite(b)&&b>=a)c.km+=b-a});
+  if(!ps.length)return c;
+  let t=mins(ps[0].start);const t0=t;let drive=0;
+  ps.forEach((p,i)=>{let s=mins(p.start);while(s<t)s+=1440;if(i)c.gaps+=s-t;const d=(mins(p.end)-mins(p.start)+1440)%1440;drive+=d;t=s+d});
+  const end=t;c.span=end-t0;
+  const split=e.type==='split';c.worked=split?drive:c.span;
+  let rep=num(e.reports);if(rep&&rep<20)rep=20;c.rep=rep;
+  let ss=mins(e.schedStart),se=mins(e.schedEnd);const sched=ss!=null&&se!=null;
+  if(sched){if(t0-ss>720)ss+=1440;else if(ss-t0>720)ss-=1440;se=ss+((se-ss+1440)%1440||1440)}
+  if(e.dayOff||c.holName){
+    const paid=c.worked+rep;if(c.holName)c.hol=paid;else c.ot=paid;
+  }else if(sched){
+    const cv=parseHM(e.crewValue);
+    const value=cv!=null?cv:(split?Math.min(c.worked,se-ss):se-ss);c.guar=cv!=null;
+    c.early=Math.max(0,ss-t0);const late=end-se;
+    if(late>=num(S.delay))c.late=late;else if(late>0)c.lateIgnored=late;
+    c.reg=value+rep;c.ot=c.early+c.late;
+  }else c.reg=c.worked+rep;
+  const endClock=((end%1440)+1440)%1440;
+  c.night=endClock>=1321||endClock<=495?1:0;
+  c.sun=new Date(toUTC(e.date)).getUTCDay()===0&&!e.dayOff?1:0;
+  c.spr=(sched?se-ss:c.span)>=num(S.sprH)*60?1:0;
+  return c;
+}
+function computeAll(pool){
+  const out={},weeks={};
+  Object.values(pool).sort((a,b)=>a.date<b.date?-1:1).forEach(e=>{const c=dayCalc(e);out[e.date]=c;(weeks[weekKey(e.date)]=weeks[weekKey(e.date)]||[]).push(c)});
+  const cap=num(S.weekOtH)*60;
+  if(cap)for(const arr of Object.values(weeks)){let cum=0;for(const c of arr){const move=Math.max(0,c.reg-Math.max(0,cap-cum));c.reg-=move;c.wot=move;c.ot+=move;cum+=c.reg}}
+  for(const e of Object.values(pool)){const c=out[e.date],r=dayRate(e);c.rate=r.rate;c.rateEdited=r.edited;c.pay=dayPay(c,r.rate)}
+  return out;
+}
+const dayPay=(c,r)=>r?c.reg/60*r+c.ot/60*r*1.5+c.hol/60*r*1.5+c.holOff/60*r+c.night*num(S.night)+c.sun*num(S.sun)+c.spr*num(S.spr):0;
+const pay=t=>t.pay;
+const buses=e=>[...new Set((e.pieces||[]).map(p=>(p.bus||'').trim()).filter(Boolean))];
+const timesTxt=e=>(e.pieces||[]).filter(p=>p.start&&p.end).map(p=>p.start+'–'+p.end).join(', ');
+
+/* ---------- storage: your private GitHub repository, with a copy on this device ---------- */
+const LSG='shiftlog.github';
+let entries={},C={},pending={},gh=null,downloads=null;
+try{entries=JSON.parse(localStorage.getItem(LS)||'{}')||{}}catch(e){}
+try{pending=JSON.parse(localStorage.getItem(LSP)||'{}')||{}}catch(e){}
+try{gh=JSON.parse(localStorage.getItem(LSG)||'null')}catch(e){}
+const mirror=()=>{try{localStorage.setItem(LS,JSON.stringify(entries));localStorage.setItem(LSP,JSON.stringify(pending));localStorage.setItem(LSS,JSON.stringify(S))}catch(e){}};
+const setSync=t=>{$('sync').textContent=t};
+async function api(path,opt={}){
+  const r=await fetch('https://api.github.com/repos/'+encodeURIComponent(gh.owner)+'/'+encodeURIComponent(gh.repo)+path,{...opt,cache:'no-store',headers:{Authorization:'Bearer '+gh.token,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28',...(opt.headers||{})}});
+  if(!r.ok){const err=new Error('GitHub '+r.status);err.status=r.status;throw err}
+  return r.status===204?null:r.json();
+}
+const b64d=s=>new TextDecoder().decode(Uint8Array.from(atob(String(s).replace(/\s/g,'')),c=>c.charCodeAt(0)));
+const b64e=s=>{const b=new TextEncoder().encode(s);let o='';for(let i=0;i<b.length;i+=0x8000)o+=String.fromCharCode(...b.subarray(i,i+0x8000));return btoa(o)};
+async function getFile(p){
+  try{const j=await api('/contents/'+p);let t=j.content?b64d(j.content):'';if(!t&&j.sha){const bl=await api('/git/blobs/'+j.sha);t=b64d(bl.content)}return{data:t?JSON.parse(t):null,sha:j.sha}}
+  catch(e){if(e.status===404)return{data:null,sha:null};throw e}
+}
+async function putFile(p,obj,sha,msg){
+  return api('/contents/'+p,{method:'PUT',body:JSON.stringify({message:msg,content:b64e(JSON.stringify(obj,null,1)+'\n'),...(sha?{sha}:{})})});
+}
+function mergeStore(remote,keys){
+  const E={...(remote.entries||{})},D={...(remote.deleted||{})};
+  for(const k of keys){const p=pending[k];if(!p)continue;
+    if(p.op==='set'&&entries[k]){const r=E[k];if(!r||(entries[k].updatedAt||0)>=(r.updatedAt||0)){E[k]=entries[k];if((D[k]||0)<=(entries[k].updatedAt||0))delete D[k]}}
+    if(p.op==='del'){D[k]=Math.max(D[k]||0,p.at);}}
+  for(const[k,t]of Object.entries(D))if(E[k]&&(E[k].updatedAt||0)<t)delete E[k];
+  return{E:Object.fromEntries(Object.entries(E).sort()),D};
+}
+let syncing=false,again=false;
+async function sync(){
+  if(!gh||!gh.token){setSync('Not connected to GitHub');return}
+  if(syncing){again=true;return}
+  syncing=true;setSync('Syncing…');
+  try{
+    const snap={...pending},keys=Object.keys(snap).filter(k=>k!=='settings');
+    let done=false;
+    for(let i=0;i<4&&!done;i++){
+      const r=await getFile('data/entries.json'),remote=r.data||{version:1,entries:{},deleted:{}};
+      const{E,D}=mergeStore(remote,keys);
+      if(keys.length){
+        try{await putFile('data/entries.json',{...remote,version:1,entries:E,deleted:D},r.sha,'Update '+keys.slice(0,5).join(', ')+(keys.length>5?' and more':''))}
+        catch(e){if(e.status===409||e.status===422)continue;throw e}
+      }
+      for(const k of keys)if(pending[k]===snap[k])delete pending[k];
+      const local={};for(const[k,p]of Object.entries(pending))if(k!=='settings'&&p.op==='set'&&entries[k])local[k]=entries[k];
+      entries={...E,...local};for(const[k,p]of Object.entries(pending))if(p.op==='del')delete entries[k];
+      done=true;
+    }
+    const s=await getFile('data/settings.json');
+    if(pending.settings){
+      const ps=pending.settings;
+      try{await putFile('data/settings.json',{...S,updatedAt:ps.at},s.sha,'Update pay rules');if(pending.settings===ps)delete pending.settings}
+      catch(e){if(e.status!==409&&e.status!==422)throw e;again=true}
+    }else if(s.data){S=mergeS(s.data);if(!$('v-rules').contains(document.activeElement))fillRules()}
+    mirror();setSync(Object.keys(pending).length?'Some changes waiting':'Synced with GitHub');refresh();
+  }catch(e){
+    mirror();
+    setSync(e.status===401||e.status===403?'GitHub token problem':e.status===404?'Repository not found':'Offline: saved on this device');
+  }
+  syncing=false;if(again){again=false;setTimeout(sync,500)}
+}
+async function push(k){pending.settings={op:'set',at:Date.now()};mirror();return sync()}
+const persist=e=>{entries[e.date]=e;pending[e.date]={op:'set',at:e.updatedAt||Date.now()};mirror();return sync()};
+const removeDay=d=>{delete entries[d];pending[d]={op:'del',at:Date.now()};mirror();return sync()};
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')sync()});
+window.addEventListener('online',()=>sync());
+setInterval(()=>{if(document.visibilityState==='visible')sync()},120000);
+
+/* ---------- log form ---------- */
+let form;
+function loadForm(date){
+  const e=entries[date];
+  $('rateEdit').classList.add('hide');
+  if(e)form=Object.assign({kind:'work',type:'full',pieces:[blank()],dayOff:false,run:'',schedStart:'',schedEnd:'',crewValue:'',reports:'',note:'',holH:'',rateOv:null},clone(e));
+  else{
+    const last=Object.values(entries).filter(x=>x.date<date&&x.kind!=='holoff').sort((a,b)=>a.date<b.date?1:-1)[0];
+    const p=blank();if(last&&last.pieces&&last.pieces.length)p.bus=last.pieces[last.pieces.length-1].bus||'';
+    form={date,kind:'work',type:last?last.type:'full',pieces:[p],dayOff:false,run:'',schedStart:'',schedEnd:'',crewValue:'',reports:'',note:'',holH:''};
+  }
+  if(!form.pieces||!form.pieces.length)form.pieces=[blank()];
+  $('fDate').value=date;
+  const set={fRun:'run',fSs:'schedStart',fSe:'schedEnd',fCv:'crewValue',fRep:'reports',fNote:'note',fNote2:'note'};
+  for(const[id,k]of Object.entries(set))$(id).value=form[k]||'';
+  $('fHolH').value=form.holH!==''&&form.holH!=null?form.holH:S.holOffH;
+  $('fDayOff').checked=!!form.dayOff;
+  drawKind();
+  $('editing').textContent=e?'This day is saved. Changes replace it when you save.':'';
+  $('del').classList.toggle('hide',!e);$('msg').textContent='';
+}
+function drawKind(){
+  document.querySelectorAll('#segKind button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.k===form.kind));
+  $('workPart').classList.toggle('hide',form.kind!=='work');$('holPart').classList.toggle('hide',form.kind==='work');
+  drawType();
+}
+function drawType(){
+  document.querySelectorAll('#segType button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===form.type));
+  $('typeHint').textContent=form.type==='split'
+    ?'Split shift: a layover of 2 hours or more is unpaid. Enter each piece separately.'
+    :'Straight shift: paid from first report to last finish. Add a row each time you change buses.';
+  drawPieces();live();
+}
+function drawPieces(){
+  const word=form.type==='split'?'Piece':'Bus';
+  $('pieces').innerHTML=form.pieces.map((p,i)=>`<div class="box" data-i="${i}">
+    <h3><span>${word} ${i+1}</span>${form.pieces.length>1?`<button type="button" class="btn danger" data-rm="${i}" style="min-height:36px;padding:4px 10px">Remove</button>`:''}</h3>
+    <div class="g">
+      <div class="full"><label for="b${i}">Bus number</label><input id="b${i}" data-k="bus" inputmode="numeric" value="${esc(p.bus)}" placeholder="e.g. 8412"></div>
+      <div><label for="s${i}">Actual start</label><input id="s${i}" type="time" data-k="start" value="${esc(p.start)}"></div>
+      <div><label for="e${i}">Actual end</label><input id="e${i}" type="time" data-k="end" value="${esc(p.end)}"></div>
+      <div><label for="ks${i}">Start km</label><input id="ks${i}" data-k="kmStart" inputmode="decimal" value="${esc(p.kmStart)}"></div>
+      <div><label for="ke${i}">Stop km</label><input id="ke${i}" data-k="kmEnd" inputmode="decimal" value="${esc(p.kmEnd)}"></div>
+      <div class="full"><label for="df${i}">Defects on this bus (leave blank if none)</label><input id="df${i}" data-k="defect" value="${esc(p.defect||'')}" placeholder="e.g. left mirror loose, reported to garage"></div>
+    </div><div class="note" id="kn${i}"></div></div>`).join('');
+  form.pieces.forEach((_,i)=>pieceNote(i));
+}
+function pieceNote(i){
+  const p=form.pieces[i],el=$('kn'+i);if(!el)return;
+  const a=parseFloat(p.kmStart),b=parseFloat(p.kmEnd);let t='',w=false;
+  if(isFinite(a)&&isFinite(b)){if(b<a){t='Stop km is lower than start km. Check the odometer.';w=true}else t=kmf(b-a)+' km on this bus'}
+  if(p.start&&p.end&&mins(p.end)<mins(p.start))t+=(t?' · ':'')+'Ends after midnight';
+  el.textContent=t;el.classList.toggle('warn',w);
+}
+function formEntry(){
+  const ps=form.pieces.filter(p=>p.start||p.end||p.bus||p.kmStart||p.kmEnd||p.defect).map(p=>({bus:(p.bus||'').trim(),start:p.start,end:p.end,kmStart:(p.kmStart||'').trim(),kmEnd:(p.kmEnd||'').trim(),defect:(p.defect||'').trim()}));
+  const ov=form.rateOv&&num(form.rateOv.rate)?{rateOv:{rate:num(form.rateOv.rate),at:form.rateOv.at||Date.now()}}:{};
+  if(form.kind==='holoff')return{date:form.date,kind:'holoff',holH:String(form.holH??''),note:(form.note||'').trim(),...ov};
+  return{...ov,date:form.date,kind:'work',type:form.type,dayOff:!!form.dayOff,run:(form.run||'').trim(),schedStart:form.schedStart||'',schedEnd:form.schedEnd||'',crewValue:(form.crewValue||'').trim(),pieces:ps,reports:String(num(form.reports)||''),note:(form.note||'').trim()};
+}
+function live(){
+  if(!form)return;
+  const e=formEntry(),r=computeAll({...entries,[e.date]:e})[e.date];
+  $('rRate').textContent=r.rate?money(r.rate)+'/h':'not set';
+  $('rEdited').textContent=r.rateEdited?'edited for this day':'';
+  $('rPay').textContent=r.rate?money(r.pay):'—';
+  $('rOvReset').classList.toggle('hide',!r.rateEdited);
+  const f=$('holFlag');f.textContent=r.holName?r.holName+' is a paid holiday. Hours worked today are paid at time and a half.':'';f.classList.toggle('hide',!r.holName);
+  if(e.kind==='holoff'){
+    $('rReg').textContent=hm(r.holOff);$('rRegDec').textContent='holiday pay';$('rOtLbl').textContent='Overtime';$('rOt').textContent='0:00';$('rOtNote').textContent='';
+    $('rKm').textContent='0';$('rBuses').textContent='day off';$('rBreak').textContent=r.holName?'':'Not a listed holiday. This is fine for a lieu day.';return;
+  }
+  $('rReg').textContent=hm(r.reg);$('rRegDec').textContent=dec(r.reg)+' h';
+  if(r.hol){$('rOtLbl').textContent='Holiday ×1.5';$('rOt').textContent=hm(r.hol);$('rOtNote').textContent=r.holName}
+  else{$('rOtLbl').textContent='Overtime';$('rOt').textContent=hm(r.ot);$('rOtNote').textContent=e.dayOff?'day off worked':'time and a half'}
+  $('rKm').textContent=kmf(r.km);
+  const b=buses(e);$('rBuses').textContent=b.length?'Bus '+b.join(', '):'no bus yet';
+  const parts=[];
+  if(r.guar)parts.push('crew value '+hm(parseHM(e.crewValue))+' guaranteed');
+  if(r.early)parts.push(hm(r.early)+' before scheduled report');
+  if(r.late)parts.push(hm(r.late)+' late finish');
+  if(r.lateIgnored)parts.push(r.lateIgnored+' min late, under the '+num(S.delay)+' min limit');
+  if(r.wot)parts.push(hm(r.wot)+' weekly overtime (past '+num(S.weekOtH)+' h)');
+  if(r.gaps&&e.type==='split')parts.push(hm(r.gaps)+' unpaid layover');
+  if(r.rep)parts.push(r.rep+' min reports');
+  const prem=[r.night&&'night',r.sun&&'Sunday',r.spr&&'spread'].filter(Boolean);
+  if(prem.length)parts.push('premium: '+prem.join(', '));
+  const t=parts.join(' · ');$('rBreak').textContent=t?t.charAt(0).toUpperCase()+t.slice(1):'';
+}
+$('pieces').addEventListener('input',ev=>{const k=ev.target.dataset.k;if(!k)return;const i=+ev.target.closest('.box').dataset.i;form.pieces[i][k]=ev.target.value;pieceNote(i);live()});
+$('pieces').addEventListener('click',ev=>{const r=ev.target.dataset.rm;if(r==null)return;form.pieces.splice(+r,1);drawPieces();live()});
+$('addPiece').onclick=()=>{const prev=form.pieces[form.pieces.length-1],p=blank();if(form.type==='full'&&prev)p.start=prev.end;form.pieces.push(p);drawPieces();live();$('b'+(form.pieces.length-1)).focus()};
+$('segKind').addEventListener('click',ev=>{const k=ev.target.dataset.k;if(!k)return;form.kind=k;drawKind()});
+$('segType').addEventListener('click',ev=>{const t=ev.target.dataset.t;if(!t)return;form.type=t;drawType()});
+$('fDate').addEventListener('change',ev=>{if(ev.target.value)loadForm(ev.target.value)});
+const bind={fRun:'run',fSs:'schedStart',fSe:'schedEnd',fCv:'crewValue',fRep:'reports',fNote:'note',fNote2:'note',fHolH:'holH'};
+for(const[id,k]of Object.entries(bind))$(id).addEventListener('input',ev=>{form[k]=ev.target.value;live()});
+$('fDayOff').addEventListener('change',ev=>{form.dayOff=ev.target.checked;live()});
+$('rEdit').onclick=()=>{const r=dayRate(formEntry());$('rOv').value=r.rate||'';$('rateEdit').classList.remove('hide');$('rOv').focus()};
+$('rOvX').onclick=()=>$('rateEdit').classList.add('hide');
+$('rOvOk').onclick=()=>{const v=num($('rOv').value);if(!v){$('rOv').focus();return}
+  form.rateOv={rate:v,at:Date.now()};$('rateEdit').classList.add('hide');live();
+  $('msg').textContent='Rate changed for this day. Tap Save day to keep it.';$('msg').className='ok'};
+$('rOvReset').onclick=()=>{form.rateOv=null;$('rateEdit').classList.add('hide');live();$('msg').textContent='Back to the standard rate. Tap Save day to keep it.';$('msg').className='ok'};
+$('rOv').addEventListener('keydown',ev=>{if(ev.key==='Enter')$('rOvOk').click()});
+let delArmed=false;
+$('save').onclick=async()=>{
+  const e=formEntry(),msg=$('msg');msg.className='';
+  if(e.kind==='work'&&(!e.pieces.length||e.pieces.some(p=>!p.start||!p.end))){msg.textContent='Add an actual start and end time for each bus or piece.';msg.className='warn';return}
+  if(e.kind==='work'&&e.crewValue&&parseHM(e.crewValue)==null){msg.textContent='Crew value should look like 8:15 or 8.25.';msg.className='warn';return}
+  e.updatedAt=Date.now();await persist(e);form=Object.assign(form,clone(e));
+  $('del').classList.remove('hide');$('editing').textContent='This day is saved. Changes replace it when you save.';
+  const r=C[e.date]||computeAll(entries)[e.date];
+  msg.textContent='Saved '+fd(e.date,{weekday:'short',month:'short',day:'numeric'})+'.';msg.className='ok';
+  refresh();
+};
+$('del').onclick=async()=>{
+  if(!delArmed){delArmed=true;$('del').textContent='Tap again to delete';setTimeout(()=>{delArmed=false;$('del').textContent='Delete this day'},4000);return}
+  delArmed=false;$('del').textContent='Delete this day';
+  const d=form.date;await removeDay(d);loadForm(d);$('msg').textContent='Day deleted.';$('msg').className='ok';refresh();
+};
+
+/* ---------- summaries ---------- */
+let pIdx=pIndex(todayStr()),year=+pRange(pIdx).pay.slice(0,4);
+const inRange=(a,b)=>Object.values(entries).filter(e=>e.date>=a&&e.date<=b).sort((x,y)=>x.date<y.date?-1:1);
+function sum(list){return list.reduce((t,e)=>{const r=C[e.date];if(!r)return t;for(const k of['reg','ot','wot','hol','holOff','km','night','sun','spr','pay'])t[k]+=r[k]||0;if(e.kind!=='holoff')t.days++;return t},{reg:0,ot:0,wot:0,hol:0,holOff:0,km:0,night:0,sun:0,spr:0,pay:0,days:0})}
+const premTxt=t=>`${t.night} night · ${t.sun} Sun · ${t.spr} spread`;
+const totHTML=t=>{const p=pay(t);return`<div class="big"><span>Regular hours</span><b>${dec(t.reg)}</b></div><div class="o"><span>Overtime ×1.5</span><b>${dec(t.ot)}</b><small>${t.wot?dec(t.wot)+' weekly':'&nbsp;'}</small></div><div class="o"><span>Holiday worked ×1.5</span><b>${dec(t.hol)}</b></div><div><span>Holiday pay (off)</span><b>${dec(t.holOff)}</b></div><div><span>Premiums</span><b>${t.night+t.sun+t.spr}</b><small>${premTxt(t)}</small></div><div><span>${p?'Est. gross':'Days · km'}</span><b>${p?money(p):t.days+' · '+kmf(t.km)}</b>${p?`<small>${t.days} days · ${kmf(t.km)} km</small>`:''}</div>`};
+const tagsFor=(e,c)=>e.kind==='holoff'?`<span class="tag h">Holiday off</span>`:`<span class="tag ${e.type==='split'?'s':''}">${e.type==='split'?'Split':'Straight'}</span>${e.run?`<span class="tag">Crew ${esc(e.run)}</span>`:''}${c.holName?`<span class="tag h">${esc(c.holName)}</span>`:''}${e.dayOff?`<span class="tag h">Day off</span>`:''}${defects(e).length?'<span class="tag h">Defect</span>':''}${c.night?'<span class="tag">Night</span>':''}${c.sun?'<span class="tag">Sun</span>':''}${c.spr?'<span class="tag">Spread</span>':''}`;
+function drawPeriod(){
+  const r=pRange(pIdx),list=inRange(r.start,r.end),t=sum(list);
+  $('pTitle').textContent=fd(r.start,{weekday:'short',month:'short',day:'numeric'})+' – '+fd(r.end,{weekday:'short',month:'short',day:'numeric',year:'numeric'});
+  $('pPay').textContent='Payday '+fd(r.pay,{weekday:'long',month:'long',day:'numeric'})+(pIdx===pIndex(todayStr())?' · current period':'');
+  $('pTot').innerHTML=totHTML(t);
+  $('pTable').innerHTML=list.length?`<table class="stack"><thead><tr><th>Date</th><th>Shift</th><th>Bus</th><th>Times</th><th class="n">Reg</th><th class="n">OT</th><th class="n">Hol</th><th class="n">km</th><th class="n">Est. $</th></tr></thead><tbody>${list.map(e=>{const c=C[e.date];return`<tr class="click" data-d="${esc(e.date)}" tabindex="0"><td><b>${esc(fd(e.date,{weekday:'short',month:'short',day:'numeric'}))}</b></td><td>${tagsFor(e,c)}</td><td>${esc(buses(e).join(', '))}</td><td class="times">${esc(timesTxt(e))}</td><td class="n">${decOr(c.reg)}</td><td class="n">${decOr(c.ot)}</td><td class="n">${decOr(c.hol+c.holOff)}</td><td class="n">${c.km?kmf(c.km):''}</td><td class="n">${c.pay?esc(money(c.pay)):''}${c.rateEdited?' ✎':''}</td></tr>`}).join('')}</tbody><tfoot><tr><td>Total</td><td></td><td></td><td></td><td class="n">${dec(t.reg)}</td><td class="n">${dec(t.ot)}</td><td class="n">${dec(t.hol+t.holOff)}</td><td class="n">${kmf(t.km)}</td><td class="n">${t.pay?esc(money(t.pay)):''}</td></tr></tfoot></table>`
+    :`<div class="empty">No days logged in this pay period yet.</div>`;
+  const dl=list.flatMap(e=>defects(e).map(d=>({...d,date:e.date})));
+  $('pDef').innerHTML=dl.length?`<h3 class="sect">Defects this period</h3><ul class="deflist">${dl.map(d=>`<li><b>${esc(fd(d.date,{weekday:'short',month:'short',day:'numeric'}))} · Bus ${esc(d.bus||'?')}</b> ${esc(d.text)}</li>`).join('')}</ul>`:'';
+}
+const openRow=ev=>{const tr=ev.target.closest('tr[data-d]');if(tr){location.hash='log';loadForm(tr.dataset.d)}};
+$('pTable').addEventListener('click',openRow);$('pTable').addEventListener('keydown',ev=>{if(ev.key==='Enter')openRow(ev)});
+$('pPrev').onclick=()=>{pIdx--;drawPeriod()};$('pNext').onclick=()=>{pIdx++;drawPeriod()};$('pToday').onclick=()=>{pIdx=pIndex(todayStr());drawPeriod()};
+
+function totalLines(t){const p=pay(t);return[`Regular: ${dec(t.reg)} h`,`Overtime (x1.5): ${dec(t.ot)} h${t.wot?' (incl. '+dec(t.wot)+' weekly)':''}`,`Holiday worked (x1.5): ${dec(t.hol)} h   Holiday pay (off): ${dec(t.holOff)} h`,`Premiums: ${premTxt(t)}`,`Days worked: ${t.days}   Kilometres: ${kmf(t.km)}`,...(p?[`Estimated gross: ${money(p)}`]:[])]}
+function periodText(i){
+  const r=pRange(i),list=inRange(r.start,r.end);
+  const lines=[`Pay period ${fd(r.start,{weekday:'short',month:'short',day:'numeric'})} – ${fd(r.end,{weekday:'short',month:'short',day:'numeric',year:'numeric'})} (payday ${fd(r.pay,{month:'short',day:'numeric'})})`,''];
+  list.forEach(e=>{const c=C[e.date],d=fd(e.date,{weekday:'short',month:'short',day:'numeric'});
+    if(e.kind==='holoff'){lines.push(`${d}  Holiday off  ${dec(c.holOff)} h holiday pay${c.pay?'  '+money(c.pay):''}`);return}
+    const x=[];if(c.ot)x.push('OT '+dec(c.ot));if(c.hol)x.push('Holiday '+dec(c.hol));const pr=[c.night&&'night',c.sun&&'Sun',c.spr&&'spread'].filter(Boolean);
+    lines.push(`${d}  ${e.run?'Crew '+e.run+'  ':''}${e.type==='split'?'Split':'Straight'}${e.dayOff?' (day off)':''}  Bus ${buses(e).join('/')||'-'}  ${timesTxt(e)}  Reg ${dec(c.reg)}${x.length?', '+x.join(', '):''}${pr.length?'  ['+pr.join(', ')+']':''}  ${kmf(c.km)} km${c.rate?'  @ '+money(c.rate)+'/h'+(c.rateEdited?' (edited)':'')+' = '+money(c.pay):''}`);
+    defects(e).forEach(x=>lines.push(`    Defect, bus ${x.bus||'?'}: ${x.text}`))});
+  lines.push('',...totalLines(sum(list)));return lines.join('\n');
+}
+const csvCell=v=>{v=String(v??'');return/[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+function entriesCSV(list){
+  const rows=[['Date','Pay period','Payday','Day','Shift','Day off worked','Crew','Sched report','Sched finish','Crew value','Bus','Start','End','Start km','Stop km','km','Defect','Reports min','Regular h','OT h','Weekly OT h (in OT)','Holiday worked h','Holiday pay h','Night prem','Sunday prem','Spread prem','Holiday','Rate $/h','Rate edited','Est. day pay $','Note']];
+  list.forEach(e=>{const c=C[e.date],r=pRange(pIndex(e.date)),ps=e.kind==='holoff'||!e.pieces||!e.pieces.length?[{}]:e.pieces;
+    ps.forEach((p,j)=>{const a=parseFloat(p.kmStart),b=parseFloat(p.kmEnd),f=!j;
+      rows.push([e.date,r.start+' to '+r.end,r.pay,e.kind==='holoff'?'Holiday off':'Worked',e.kind==='holoff'?'':e.type==='split'?'Split':'Straight',e.dayOff?'Yes':'',e.run||'',e.schedStart||'',e.schedEnd||'',e.crewValue||'',p.bus||'',p.start||'',p.end||'',p.kmStart||'',p.kmEnd||'',isFinite(a)&&isFinite(b)?Math.round((b-a)*10)/10:'',p.defect||'',
+        f?c.rep||'':'',f?dec(c.reg):'',f?dec(c.ot):'',f?dec(c.wot):'',f?dec(c.hol):'',f?dec(c.holOff):'',f?c.night:'',f?c.sun:'',f?c.spr:'',f?c.holName:'',f?(c.rate||''):'',f&&c.rateEdited?'Yes':'',f&&c.pay?c.pay.toFixed(2):'',f?e.note||'':''])})});
+  return rows.map(r=>r.map(csvCell).join(',')).join('\n');
+}
+async function copy(text,out){try{await navigator.clipboard.writeText(text);out.textContent='Copied.';out.style.color='var(--ok)';return true}catch(e){out.textContent='Copy was blocked here. Try the CSV download instead.';out.style.color='var(--red2)';return false}}
+async function save(filename,data,out){
+  try{const u=URL.createObjectURL(new Blob([data],{type:'text/csv'})),a=document.createElement('a');a.href=u;a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);out.textContent='Downloaded '+filename+'.';out.style.color='var(--ok)'}
+  catch(e){if(await copy(data,out))out.textContent='Download failed, so the CSV was copied. Paste it into a spreadsheet.'}
+}
+$('pCopy').onclick=()=>copy(periodText(pIdx),$('pMsg'));
+$('pCsv').onclick=()=>{const r=pRange(pIdx);save(`shifts-${r.start}-to-${r.end}.csv`,entriesCSV(inRange(r.start,r.end)),$('pMsg'))};
+
+function yearPeriods(y){const out=[];const lo=pIndex(y+'-01-01')-3,hi=pIndex(y+'-12-31')+1;for(let i=lo;i<=hi;i++)if(pRange(i).pay.startsWith(y+''))out.push(i);return out}
+const yearList=y=>yearPeriods(y).flatMap(i=>{const r=pRange(i);return inRange(r.start,r.end)});
+function drawYear(){
+  $('yTitle').textContent=year+' pay year';
+  const rows=yearPeriods(year).map(i=>{const r=pRange(i),l=inRange(r.start,r.end);return{i,r,n:l.length,t:sum(l)}}).filter(x=>x.n);
+  const all=sum(yearList(year));
+  $('yTot').innerHTML=totHTML(all);
+  $('yTable').innerHTML=rows.length?`<table class="stack"><thead><tr><th>Pay period</th><th>Payday</th><th class="n">Days</th><th class="n">Regular</th><th class="n">OT</th><th class="n">Holiday</th><th class="n">Prem.</th><th class="n">km</th></tr></thead><tbody>${rows.map(x=>`<tr class="click" data-p="${x.i}" tabindex="0"><td><b>${esc(fd(x.r.start,{month:'short',day:'numeric'})+' – '+fd(x.r.end,{month:'short',day:'numeric'}))}</b></td><td>${esc(fd(x.r.pay,{month:'short',day:'numeric'}))}</td><td class="n">${x.t.days}</td><td class="n">${dec(x.t.reg)}</td><td class="n">${dec(x.t.ot)}</td><td class="n">${dec(x.t.hol+x.t.holOff)}</td><td class="n">${x.t.night+x.t.sun+x.t.spr}</td><td class="n">${kmf(x.t.km)}</td></tr>`).join('')}</tbody><tfoot><tr><td>Year total</td><td></td><td class="n">${all.days}</td><td class="n">${dec(all.reg)}</td><td class="n">${dec(all.ot)}</td><td class="n">${dec(all.hol+all.holOff)}</td><td class="n">${all.night+all.sun+all.spr}</td><td class="n">${kmf(all.km)}</td></tr></tfoot></table>`
+    :`<div class="empty">No pay periods with logged days in ${year}.</div>`;
+}
+const openPeriod=ev=>{const tr=ev.target.closest('tr[data-p]');if(tr){pIdx=+tr.dataset.p;location.hash='period'}};
+$('yTable').addEventListener('click',openPeriod);$('yTable').addEventListener('keydown',ev=>{if(ev.key==='Enter')openPeriod(ev)});
+$('yPrev').onclick=()=>{year--;drawYear()};$('yNext').onclick=()=>{year++;drawYear()};
+$('yCsv').onclick=()=>save(`shifts-${year}-pay-year.csv`,entriesCSV(yearList(year)),$('yMsg'));
+$('yCopy').onclick=()=>{
+  const lines=[`${year} pay year summary`,''];
+  yearPeriods(year).forEach(i=>{const r=pRange(i),l=inRange(r.start,r.end);if(!l.length)return;const t=sum(l);lines.push(`${fd(r.start,{month:'short',day:'numeric'})} – ${fd(r.end,{month:'short',day:'numeric'})} (paid ${fd(r.pay,{month:'short',day:'numeric'})}): reg ${dec(t.reg)}, OT ${dec(t.ot)}, hol ${dec(t.hol+t.holOff)}, ${premTxt(t)}, ${kmf(t.km)} km`)});
+  lines.push('',...totalLines(sum(yearList(year))));copy(lines.join('\n'),$('yMsg'));
+};
+$('allCsv').onclick=()=>save('shifts-all-entries.csv',entriesCSV(Object.values(entries).sort((a,b)=>a.date<b.date?-1:1)),$('yMsg'));
+
+/* ---------- pay rules ---------- */
+const RF={sAnchor:'anchor',sLag:'lag',sWeek:'weekOtH',sDelay:'delay',sNight:'night',sSun:'sun',sSpr:'spr',sSprH:'sprH',sHolExtra:'holExtra',sHolOff:'holOffH'};
+function drawRates(){
+  const today=todayStr(),cur=rateEntry(today),list=[...(S.rates||[])].sort((a,b)=>(a.from||'')<(b.from||'')?1:-1);
+  $('rateList').innerHTML=list.length?list.map(r=>{const i=S.rates.indexOf(r);return`<li class="${r===cur?'cur':''}"><b>${esc(money(num(r.rate)))}/h</b><span>${r.from?'from '+esc(fd(r.from,{month:'short',day:'numeric',year:'numeric'})):'from the start of your records'}${r===cur?' · current':(r.from>today?' · upcoming':'')}</span><button type="button" class="btn danger" data-rr="${i}" style="min-height:36px;padding:4px 10px">Remove</button></li>`}).join(''):'<li><span>No pay rate yet. Add one to see pay estimates.</span></li>';
+}
+function rulesSaved(){
+  mirror();refresh();clearTimeout(sTimer);$('sMsg').textContent='Saving…';$('sMsg').style.color='var(--mute)';
+  sTimer=setTimeout(async()=>{await push('settings2','set');$('sMsg').textContent='Pay rules saved. Totals updated.';$('sMsg').style.color='var(--ok)'},700);
+}
+$('rAddBtn').onclick=()=>{
+  const v=num($('rVal').value),f=$('rFrom').value;
+  if(!v||!f){$('sMsg').textContent='Enter a start date and an hourly rate.';$('sMsg').style.color='var(--red2)';return}
+  S.rates=(S.rates||[]).filter(r=>(r.from||'')!==f);S.rates.push({from:f,rate:v,addedAt:Date.now()});
+  $('rVal').value='';$('rFrom').value='';drawRates();rulesSaved();
+};
+$('rateList').addEventListener('click',ev=>{const i=ev.target.dataset.rr;if(i==null)return;S.rates.splice(+i,1);S.rates.forEach(r=>{r.addedAt=Date.now()});drawRates();rulesSaved()});
+function schedHint(){const i=pIndex(todayStr()),r=pRange(i);$('sSchedHint').textContent=`Current period: ${fd(r.start,{weekday:'short',month:'short',day:'numeric'})} – ${fd(r.end,{weekday:'short',month:'short',day:'numeric'})}, paid ${fd(r.pay,{weekday:'short',month:'short',day:'numeric'})}. Weeks run from the period's start day.`}
+function fillRules(){
+  const y=new Date().getFullYear();$('hYear').textContent=y;
+  for(const[id,k]of Object.entries(RF))$(id).value=S[k]??'';
+  $('hList').innerHTML=HOLS.map(([k,n,fn])=>`<label class="chk"><input type="checkbox" data-h="${k}" ${S.hols[k]?'checked':''}> ${esc(n)}<small>${esc(fd(fn(y),{weekday:'short',month:'short',day:'numeric'}))}</small></label>`).join('');
+  schedHint();drawRates();
+}
+let sTimer;
+function rulesChanged(ev){
+  if(ev&&ev.target.closest&&ev.target.closest('#rateAdd,#rateList'))return;
+  for(const[id,k]of Object.entries(RF)){const v=$(id).value.trim();S[k]=['anchor','holExtra'].includes(k)?v:(v===''?DEF[k]:parseFloat(v)||0)}
+  if(!/^\d{4}-\d\d-\d\d$/.test(S.anchor))S.anchor=DEF.anchor;
+  document.querySelectorAll('#hList input').forEach(c=>{S.hols[c.dataset.h]=c.checked});
+  pIdx=pIndex(todayStr());schedHint();rulesSaved();
+}
+$('v-rules').addEventListener('change',rulesChanged);
+$('v-rules').addEventListener('input',ev=>{if(ev.target.type!=='checkbox'&&ev.target.type!=='date')rulesChanged(ev)});
+
+/* ---------- GitHub connection ---------- */
+function fillGh(){$('gOwner').value=(gh&&gh.owner)||'ddal17';$('gRepo').value=(gh&&gh.repo)||'shift-log';$('gToken').value=gh&&gh.token?'••••••••':'';$('ghFlag').classList.toggle('hide',!!(gh&&gh.token))}
+$('gSave').onclick=async()=>{
+  const owner=$('gOwner').value.trim(),repo=$('gRepo').value.trim(),tv=$('gToken').value.trim(),token=tv==='••••••••'&&gh?gh.token:tv,m=$('gMsg');
+  if(!owner||!repo||!token){m.textContent='Fill in your username, repository and token.';m.style.color='var(--red2)';return}
+  const prev=gh;gh={owner,repo,token};m.textContent='Checking…';m.style.color='var(--mute)';
+  try{const r=await api('');if(!r.permissions||!r.permissions.push)throw Object.assign(new Error(),{status:403});
+    try{localStorage.setItem(LSG,JSON.stringify(gh))}catch(e){}
+    m.textContent='Connected to '+owner+'/'+repo+'.';m.style.color='var(--ok)';fillGh();await sync();}
+  catch(e){gh=prev;m.textContent=e.status===404?'Repository not found. Check the name, and that the token can see it.':e.status===401?'GitHub didn’t accept that token.':e.status===403?'The token can read but not save. Give it Contents: Read and write.':'Couldn’t reach GitHub. Check your connection.';m.style.color='var(--red2)'}
+};
+$('gSync').onclick=()=>sync();
+let forgetArmed=false;
+$('gForget').onclick=()=>{if(!forgetArmed){forgetArmed=true;$('gForget').textContent='Tap again to remove';setTimeout(()=>{forgetArmed=false;$('gForget').textContent='Remove from this device'},4000);return}
+  forgetArmed=false;gh=null;try{localStorage.removeItem(LSG)}catch(e){}fillGh();setSync('Not connected to GitHub');$('gMsg').textContent='Token removed from this device. Your data on GitHub is untouched.';$('gMsg').style.color='var(--ok)';$('gForget').textContent='Remove from this device'};
+
+/* ---------- views ---------- */
+const VIEWS=['log','period','year','rules'];
+function show(){
+  const v=VIEWS.includes(location.hash.slice(1))?location.hash.slice(1):'log';
+  VIEWS.forEach(k=>$('v-'+k).classList.toggle('hide',k!==v));
+  document.querySelectorAll('nav a').forEach(a=>{if(a.dataset.v===v)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
+  if(v==='period')drawPeriod();if(v==='year')drawYear();if(v==='rules')fillRules();
+}
+function refresh(){C=computeAll(entries);drawPeriod();drawYear();live()}
+window.addEventListener('hashchange',show);
+fillRules();fillGh();C=computeAll(entries);loadForm(todayStr());show();refresh();sync();
+}
+</script>
+</body>
+</html>
