@@ -445,6 +445,7 @@ async function sync(){
       try{await putFile('data/settings.json',{...S,updatedAt:ps.at},s.sha,'Update pay rules');if(pending.settings===ps)delete pending.settings}
       catch(e){if(e.status!==409&&e.status!==422)throw e;again=true}
     }else if(s.data){S=mergeS(s.data);if(!$('v-rules').contains(document.activeElement))fillRules()}
+    settingsLoaded=true;try{localStorage.setItem('shiftlog.settingsLoaded','1')}catch(e){}
     mirror();setSync(Object.keys(pending).length?'Some changes waiting':'Synced with GitHub');refresh();
   }catch(e){
     mirror();
@@ -452,7 +453,8 @@ async function sync(){
   }
   syncing=false;if(again){again=false;setTimeout(sync,500)}
 }
-async function push(k){pending.settings={op:'set',at:Date.now()};mirror();return sync()}
+let settingsLoaded=false;try{settingsLoaded=localStorage.getItem('shiftlog.settingsLoaded')==='1'}catch(e){}
+async function push(k){if(!settingsLoaded&&gh&&gh.token){await sync()}pending.settings={op:'set',at:Date.now()};mirror();return sync()}
 const persist=e=>{entries[e.date]=e;pending[e.date]={op:'set',at:e.updatedAt||Date.now()};mirror();return sync()};
 const removeDay=d=>{delete entries[d];pending[d]={op:'del',at:Date.now()};mirror();return sync()};
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')sync()});
@@ -677,7 +679,7 @@ function fillRules(){
 }
 let sTimer;
 function rulesChanged(ev){
-  if(ev&&ev.target.closest&&ev.target.closest('#rateAdd,#rateList'))return;
+  if(ev&&ev.target.closest&&ev.target.closest('#rateAdd,#rateList,#ghCard'))return;
   for(const[id,k]of Object.entries(RF)){const v=$(id).value.trim();S[k]=['anchor','holExtra'].includes(k)?v:(v===''?DEF[k]:parseFloat(v)||0)}
   if(!/^\d{4}-\d\d-\d\d$/.test(S.anchor))S.anchor=DEF.anchor;
   document.querySelectorAll('#hList input').forEach(c=>{S.hols[c.dataset.h]=c.checked});
