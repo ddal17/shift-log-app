@@ -247,10 +247,11 @@ tfoot td{font-weight:800;border-bottom:0}
   <div class="card">
     <h3>Overtime (time and a half)</h3>
     <div class="g">
+      <div><label for="sDaily">Daily overtime after (paid hours in a day)</label><input id="sDaily" inputmode="decimal"></div>
       <div><label for="sWeek">Weekly overtime after (regular hours, Sat–Fri)</label><input id="sWeek" inputmode="decimal"></div>
       <div><label for="sDelay">Late finish counts once it reaches (minutes)</label><input id="sDelay" inputmode="numeric"></div>
     </div>
-    <p class="hint">Daily overtime is time before your scheduled first report, or after your scheduled last finish once the delay reaches the limit. All work on a scheduled day off is overtime.</p>
+    <p class="hint">Paid hours past the daily limit are overtime. So is time before your scheduled first report, or after your scheduled last finish once the delay reaches the limit. All work on a scheduled day off is overtime.</p>
   </div>
 
   <div class="card">
@@ -330,7 +331,7 @@ const HOLS=[
   ['boxing','Boxing Day',y=>Date.UTC(y,11,26),1]];
 
 /* ---------- settings ---------- */
-const DEF={anchor:'2026-11-21',lag:11,weekOtH:40,delay:10,night:5.75,sun:15,spr:14.75,sprH:11,hols:Object.fromEntries(HOLS.map(h=>[h[0],!!h[3]])),holExtra:'',holOffH:8,rates:[]};
+const DEF={anchor:'2026-11-21',lag:11,dailyOtH:8,weekOtH:40,delay:10,night:5.75,sun:15,spr:14.75,sprH:11,hols:Object.fromEntries(HOLS.map(h=>[h[0],!!h[3]])),holExtra:'',holOffH:8,rates:[]};
 const mergeS=v=>{
   const s={...DEF,...(v||{}),hols:{...DEF.hols,...((v&&v.hols)||{})}};
   if(!Array.isArray(v&&v.rates))s.rates=num(v&&v.rate)?[{from:'',rate:num(v.rate),addedAt:0}]:[];
@@ -357,7 +358,7 @@ const pRange=i=>{const st=anchorT()+i*14*DAY;return{start:fromUTC(st),end:fromUT
 
 /* ---------- calculations ---------- */
 function dayCalc(e){
-  const c={reg:0,ot:0,wot:0,hol:0,holOff:0,km:0,night:0,sun:0,spr:0,holName:holidayName(e.date),early:0,late:0,lateIgnored:0,worked:0,span:0,gaps:0,guar:false,rep:0,onDuty:0};
+  const c={reg:0,ot:0,wot:0,hol:0,holOff:0,km:0,night:0,sun:0,spr:0,holName:holidayName(e.date),early:0,late:0,lateIgnored:0,worked:0,span:0,gaps:0,guar:false,rep:0,onDuty:0,dot:0};
   if(e.kind==='holoff'){c.holOff=Math.round((e.holH!==''&&e.holH!=null?num(e.holH):num(S.holOffH))*60);return c}
   const all=e.pieces||[],ps=all.filter(p=>p.start&&p.end);
   all.forEach(p=>{const a=parseFloat(p.kmStart),b=parseFloat(p.kmEnd);if(isFinite(a)&&isFinite(b)&&b>=a)c.km+=b-a});
@@ -378,6 +379,7 @@ function dayCalc(e){
     if(late>=num(S.delay))c.late=late;else if(late>0)c.lateIgnored=late;
     c.reg=value+rep;c.ot=c.early+c.late;
   }else c.reg=c.worked+rep;
+  const dcap=num(S.dailyOtH)*60;if(dcap&&c.reg>dcap){c.dot=c.reg-dcap;c.reg=dcap;c.ot+=c.dot}
   const endClock=((end%1440)+1440)%1440;
   c.night=endClock>=1321||endClock<=495?1:0;
   c.sun=new Date(toUTC(e.date)).getUTCDay()===0&&!e.dayOff?1:0;
@@ -557,6 +559,7 @@ function live(){
   const parts=[];
   if(r.guar)parts.push('crew value '+hm(parseHM(e.crewValue))+' guaranteed');
   if(r.early)parts.push(hm(r.early)+' before scheduled report');
+  if(r.dot)parts.push(hm(r.dot)+' past '+num(S.dailyOtH)+' h');
   if(r.late)parts.push(hm(r.late)+' late finish');
   if(r.lateIgnored)parts.push(r.lateIgnored+' min late, under the '+num(S.delay)+' min limit');
   if(r.wot)parts.push(hm(r.wot)+' weekly overtime (past '+num(S.weekOtH)+' h)');
@@ -670,7 +673,7 @@ $('yCopy').onclick=()=>{
 $('allCsv').onclick=()=>save('shifts-all-entries.csv',entriesCSV(Object.values(entries).sort((a,b)=>a.date<b.date?-1:1)),$('yMsg'));
 
 /* ---------- pay rules ---------- */
-const RF={sAnchor:'anchor',sLag:'lag',sWeek:'weekOtH',sDelay:'delay',sNight:'night',sSun:'sun',sSpr:'spr',sSprH:'sprH',sHolExtra:'holExtra',sHolOff:'holOffH'};
+const RF={sAnchor:'anchor',sLag:'lag',sDaily:'dailyOtH',sWeek:'weekOtH',sDelay:'delay',sNight:'night',sSun:'sun',sSpr:'spr',sSprH:'sprH',sHolExtra:'holExtra',sHolOff:'holOffH'};
 function drawRates(){
   const today=todayStr(),cur=rateEntry(today),list=[...(S.rates||[])].sort((a,b)=>(a.from||'')<(b.from||'')?1:-1);
   $('rateList').innerHTML=list.length?list.map(r=>{const i=S.rates.indexOf(r);return`<li class="${r===cur?'cur':''}"><b>${esc(money(num(r.rate)))}/h</b><span>${r.from?'from '+esc(fd(r.from,{month:'short',day:'numeric',year:'numeric'})):'from the start of your records'}${r===cur?' · current':(r.from>today?' · upcoming':'')}</span><button type="button" class="btn danger" data-rr="${i}" style="min-height:36px;padding:4px 10px">Remove</button></li>`}).join(''):'<li><span>No pay rate yet. Add one to see pay estimates.</span></li>';
