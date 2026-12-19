@@ -59,6 +59,7 @@ nav a[aria-current=page]{background:var(--bg);color:var(--ink)}
 
 <style>
 main{padding:24px 0 56px}
+.seg4{grid-template-columns:1fr 1fr!important}.seg4 button{font-size:15px;line-height:1.2;padding:6px 4px}
 .seg{display:grid;grid-template-columns:1fr 1fr;border:1.5px solid var(--line);border-radius:12px;padding:4px;gap:4px;background:var(--panel)}
 .seg button{border:0;border-radius:9px;min-height:44px;background:transparent;font-weight:700;cursor:pointer}
 .seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
@@ -99,7 +100,7 @@ main{padding:24px 0 56px}
 <section id="v-log">
   <div class="row2">
     <div><label for="fDate">Date the shift started</label><input type="date" id="fDate"></div>
-    <div><label>Day</label><div class="seg" id="segKind" role="group" aria-label="Day type"><button type="button" data-k="work">Worked</button><button type="button" data-k="holoff">Holiday off</button></div></div>
+    <div><label>Day</label><div class="seg seg4" id="segKind" role="group" aria-label="Day type"><button type="button" data-k="reg">Regular day</button><button type="button" data-k="off">Day off worked</button><button type="button" data-k="hol">Holiday worked</button><button type="button" data-k="holoff">Holiday off</button></div></div>
   </div>
   <p class="flag hide" id="ghFlag">Not connected to GitHub yet. Days are kept on this device until you connect in <a href="#rules">Settings</a>.</p>
   <p class="flag hide" id="holFlag"></p>
@@ -108,7 +109,7 @@ main{padding:24px 0 56px}
   <div id="workPart">
     <div class="row2" style="margin-top:14px">
       <div><label>Shift type</label><div class="seg" id="segType" role="group" aria-label="Shift type"><button type="button" data-t="full">Straight</button><button type="button" data-t="split">Split</button></div></div>
-      <div style="display:flex;align-items:flex-end"><label class="chk"><input type="checkbox" id="fDayOff"> Worked a scheduled day off</label></div>
+      <div style="display:flex;align-items:flex-end"><p class="hint" id="dtHint" style="margin:0 0 10px"></p></div>
     </div>
     <p class="hint" id="typeHint"></p>
 
@@ -272,6 +273,7 @@ tfoot td{font-weight:800;border-bottom:0}
     <div class="g">
       <div><label for="sHolExtra">Other holiday dates (YYYY-MM-DD, commas)</label><input id="sHolExtra" placeholder="2027-09-30"></div>
       <div><label for="sHolOff">Holiday off: usual pay hours</label><input id="sHolOff" inputmode="decimal"></div>
+      <div><label for="sHolMult">Holiday worked: pay rate (× your hourly rate)</label><input id="sHolMult" inputmode="decimal"></div>
     </div>
   </div>
 
@@ -331,7 +333,7 @@ const HOLS=[
   ['boxing','Boxing Day',y=>Date.UTC(y,11,26),1]];
 
 /* ---------- settings ---------- */
-const DEF={anchor:'2026-11-21',lag:11,dailyOtH:8,weekOtH:40,delay:10,night:5.75,sun:15,spr:14.75,sprH:11,hols:Object.fromEntries(HOLS.map(h=>[h[0],!!h[3]])),holExtra:'',holOffH:8,rates:[]};
+const DEF={anchor:'2026-11-21',lag:11,dailyOtH:8,weekOtH:40,delay:10,night:5.75,sun:15,spr:14.75,sprH:11,hols:Object.fromEntries(HOLS.map(h=>[h[0],!!h[3]])),holExtra:'',holOffH:8,holMult:1.5,rates:[]};
 const mergeS=v=>{
   const s={...DEF,...(v||{}),hols:{...DEF.hols,...((v&&v.hols)||{})}};
   if(!Array.isArray(v&&v.rates))s.rates=num(v&&v.rate)?[{from:'',rate:num(v.rate),addedAt:0}]:[];
@@ -358,7 +360,7 @@ const pRange=i=>{const st=anchorT()+i*14*DAY;return{start:fromUTC(st),end:fromUT
 
 /* ---------- calculations ---------- */
 function dayCalc(e){
-  const c={reg:0,ot:0,wot:0,hol:0,holOff:0,km:0,night:0,sun:0,spr:0,holName:holidayName(e.date),early:0,late:0,lateIgnored:0,worked:0,span:0,gaps:0,guar:false,rep:0,onDuty:0,dot:0};
+  const c={reg:0,ot:0,wot:0,hol:0,holOff:0,km:0,night:0,sun:0,spr:0,holName:e.dayType==='hol'?(holidayName(e.date)||'Holiday'):(e.dayType==='reg'||e.dayType==='off')?'':holidayName(e.date),early:0,late:0,lateIgnored:0,worked:0,span:0,gaps:0,guar:false,rep:0,onDuty:0,dot:0};
   if(e.kind==='holoff'){c.holOff=Math.round((e.holH!==''&&e.holH!=null?num(e.holH):num(S.holOffH))*60);return c}
   const all=e.pieces||[],ps=all.filter(p=>p.start&&p.end);
   all.forEach(p=>{const a=parseFloat(p.kmStart),b=parseFloat(p.kmEnd);if(isFinite(a)&&isFinite(b)&&b>=a)c.km+=b-a});
@@ -394,7 +396,7 @@ function computeAll(pool){
   for(const e of Object.values(pool)){const c=out[e.date],r=dayRate(e);c.rate=r.rate;c.rateEdited=r.edited;Object.assign(c,payParts(c,r.rate));c.pay=c.total}
   return out;
 }
-function payParts(c,r){if(!r)return{regPay:0,otPay:0,holPay:0,premPay:0,total:0};const p={regPay:c.reg/60*r,otPay:c.ot/60*r*1.5,holPay:c.hol/60*r*1.5+c.holOff/60*r,premPay:c.night*num(S.night)+c.sun*num(S.sun)+c.spr*num(S.spr)};p.total=p.regPay+p.otPay+p.holPay+p.premPay;return p}
+function payParts(c,r){if(!r)return{regPay:0,otPay:0,holPay:0,premPay:0,total:0};const p={regPay:c.reg/60*r,otPay:c.ot/60*r*1.5,holPay:c.hol/60*r*(num(S.holMult)||1.5)+c.holOff/60*r,premPay:c.night*num(S.night)+c.sun*num(S.sun)+c.spr*num(S.spr)};p.total=p.regPay+p.otPay+p.holPay+p.premPay;return p}
 const pay=t=>t.pay;
 const buses=e=>[...new Set((e.pieces||[]).map(p=>(p.bus||'').trim()).filter(Boolean))];
 const timesTxt=e=>(e.pieces||[]).filter(p=>p.start&&p.end).map(p=>p.start+'–'+p.end).join(', ');
@@ -487,14 +489,15 @@ function loadForm(date){
   const set={fRun:'run',fSs:'schedStart',fSe:'schedEnd',fCv:'crewValue',fRep:'reports',fNote:'note',fNote2:'note'};
   for(const[id,k]of Object.entries(set))$(id).value=form[k]||'';
   $('fHolH').value=form.holH!==''&&form.holH!=null?form.holH:S.holOffH;
-  $('fDayOff').checked=!!form.dayOff;
+  form.dt=e?(e.dayType||(e.kind==='holoff'?'holoff':e.dayOff?'off':holidayName(date)?'hol':'reg')):(holidayName(date)?'hol':'reg');
   drawKind();
   $('editing').textContent=e?'This day is saved. Changes replace it when you save.':'';
   $('del').classList.toggle('hide',!e);$('msg').textContent='';
 }
 function drawKind(){
-  document.querySelectorAll('#segKind button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.k===form.kind));
-  $('workPart').classList.toggle('hide',form.kind!=='work');$('holPart').classList.toggle('hide',form.kind==='work');
+  document.querySelectorAll('#segKind button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.k===form.dt));
+  $('workPart').classList.toggle('hide',form.dt==='holoff');$('holPart').classList.toggle('hide',form.dt!=='holoff');
+  $('dtHint').textContent={reg:'Regular pay, with overtime past '+num(S.dailyOtH)+' h.',off:'Every hour worked today is overtime (×1.5).',hol:'Every hour worked today is holiday pay (×'+(num(S.holMult)||1.5)+').'}[form.dt]||'';
   drawType();
 }
 function drawType(){
@@ -528,8 +531,8 @@ function pieceNote(i){
 function formEntry(){
   const ps=form.pieces.filter(p=>p.start||p.end||p.bus||p.kmStart||p.kmEnd||p.defect).map(p=>({bus:(p.bus||'').trim(),start:p.start,end:p.end,kmStart:(p.kmStart||'').trim(),kmEnd:(p.kmEnd||'').trim(),defect:(p.defect||'').trim()}));
   const ov=form.rateOv&&num(form.rateOv.rate)?{rateOv:{rate:num(form.rateOv.rate),at:form.rateOv.at||Date.now()}}:{};
-  if(form.kind==='holoff')return{date:form.date,kind:'holoff',holH:String(form.holH??''),note:(form.note||'').trim(),...ov};
-  return{...ov,date:form.date,kind:'work',type:form.type,dayOff:!!form.dayOff,run:(form.run||'').trim(),schedStart:form.schedStart||'',schedEnd:form.schedEnd||'',crewValue:(form.crewValue||'').trim(),pieces:ps,reports:String(num(form.reports)||''),note:(form.note||'').trim()};
+  if(form.dt==='holoff')return{date:form.date,kind:'holoff',dayType:'holoff',holH:String(form.holH??''),note:(form.note||'').trim(),...ov};
+  return{...ov,date:form.date,kind:'work',dayType:form.dt,type:form.type,dayOff:form.dt==='off',run:(form.run||'').trim(),schedStart:form.schedStart||'',schedEnd:form.schedEnd||'',crewValue:(form.crewValue||'').trim(),pieces:ps,reports:String(num(form.reports)||''),note:(form.note||'').trim()};
 }
 function live(){
   if(!form)return;
@@ -539,20 +542,22 @@ function live(){
   const pg=[];
   if(r.rate){
     if(e.kind!=='holoff'){pg.push(['Regular pay',r.regPay,'']);pg.push(['Overtime pay',r.otPay,'otp'])}
-    if(r.holPay)pg.push([e.kind==='holoff'?'Holiday pay':'Holiday pay ×1.5',r.holPay,'otp']);
+    if(r.holPay)pg.push([e.kind==='holoff'?'Holiday pay':'Holiday pay ×'+(num(S.holMult)||1.5),r.holPay,'otp']);
     if(r.premPay)pg.push(['Premiums',r.premPay,'']);
     pg.push(['Day total',r.total,'tot']);
   }
   $('payGrid').innerHTML=pg.map(([l,v,c])=>`<div class="${c}"><span>${l}</span><strong>${esc(money(v))}</strong></div>`).join('');
   $('rWorked').textContent=hm(r.onDuty);$('rWorkedNote').textContent=r.onDuty?dec(r.onDuty)+' h on duty':'on duty';
   $('rOvReset').classList.toggle('hide',!r.rateEdited);
-  const f=$('holFlag');f.textContent=r.holName?r.holName+' is a paid holiday. Hours worked today are paid at time and a half.':'';f.classList.toggle('hide',!r.holName);
+  const listed=holidayName(e.date),f=$('holFlag');
+  f.textContent=r.holName&&e.kind!=='holoff'?r.holName+': every hour worked today is holiday pay (×'+(num(S.holMult)||1.5)+').':(listed&&!r.holName&&e.kind!=='holoff')?listed+' is a stat holiday. Choose Holiday worked if you were paid holiday rates today.':'';
+  f.classList.toggle('hide',!f.textContent);
   if(e.kind==='holoff'){
     $('rReg').textContent=hm(r.holOff);$('rRegDec').textContent='holiday pay';$('rOtLbl').textContent='Overtime';$('rOt').textContent='0:00';$('rOtNote').textContent='';
     $('rKm').textContent='0';$('rBuses').textContent='day off';$('rBreak').textContent=r.holName?'':'Not a listed holiday. This is fine for a lieu day.';return;
   }
   $('rReg').textContent=hm(r.reg);$('rRegDec').textContent=dec(r.reg)+' h';
-  if(r.hol){$('rOtLbl').textContent='Holiday ×1.5';$('rOt').textContent=hm(r.hol);$('rOtNote').textContent=r.holName}
+  if(r.hol){$('rOtLbl').textContent='Holiday ×'+(num(S.holMult)||1.5);$('rOt').textContent=hm(r.hol);$('rOtNote').textContent=r.holName}
   else{$('rOtLbl').textContent='Overtime';$('rOt').textContent=hm(r.ot);$('rOtNote').textContent=e.dayOff?'day off worked':'time and a half'}
   $('rKm').textContent=kmf(r.km);
   const b=buses(e);$('rBuses').textContent=b.length?'Bus '+b.join(', '):'no bus yet';
@@ -572,12 +577,11 @@ function live(){
 $('pieces').addEventListener('input',ev=>{const k=ev.target.dataset.k;if(!k)return;const i=+ev.target.closest('.box').dataset.i;form.pieces[i][k]=ev.target.value;pieceNote(i);live()});
 $('pieces').addEventListener('click',ev=>{const r=ev.target.dataset.rm;if(r==null)return;form.pieces.splice(+r,1);drawPieces();live()});
 $('addPiece').onclick=()=>{const prev=form.pieces[form.pieces.length-1],p=blank();if(form.type==='full'&&prev)p.start=prev.end;form.pieces.push(p);drawPieces();live();$('b'+(form.pieces.length-1)).focus()};
-$('segKind').addEventListener('click',ev=>{const k=ev.target.dataset.k;if(!k)return;form.kind=k;drawKind()});
+$('segKind').addEventListener('click',ev=>{const k=ev.target.dataset.k;if(!k)return;form.dt=k;drawKind()});
 $('segType').addEventListener('click',ev=>{const t=ev.target.dataset.t;if(!t)return;form.type=t;drawType()});
 $('fDate').addEventListener('change',ev=>{if(ev.target.value)loadForm(ev.target.value)});
 const bind={fRun:'run',fSs:'schedStart',fSe:'schedEnd',fCv:'crewValue',fRep:'reports',fNote:'note',fNote2:'note',fHolH:'holH'};
 for(const[id,k]of Object.entries(bind))$(id).addEventListener('input',ev=>{form[k]=ev.target.value;live()});
-$('fDayOff').addEventListener('change',ev=>{form.dayOff=ev.target.checked;live()});
 $('rEdit').onclick=()=>{const r=dayRate(formEntry());$('rOv').value=r.rate||'';$('rateEdit').classList.remove('hide');$('rOv').focus()};
 $('rOvX').onclick=()=>$('rateEdit').classList.add('hide');
 $('rOvOk').onclick=()=>{const v=num($('rOv').value);if(!v){$('rOv').focus();return}
@@ -607,7 +611,7 @@ let pIdx=pIndex(todayStr()),year=+pRange(pIdx).pay.slice(0,4);
 const inRange=(a,b)=>Object.values(entries).filter(e=>e.date>=a&&e.date<=b).sort((x,y)=>x.date<y.date?-1:1);
 function sum(list){return list.reduce((t,e)=>{const r=C[e.date];if(!r)return t;for(const k of['reg','ot','wot','hol','holOff','km','night','sun','spr','pay','onDuty','regPay','otPay','holPay','premPay'])t[k]+=r[k]||0;if(e.kind!=='holoff')t.days++;return t},{reg:0,ot:0,wot:0,hol:0,holOff:0,km:0,night:0,sun:0,spr:0,pay:0,onDuty:0,regPay:0,otPay:0,holPay:0,premPay:0,days:0})}
 const premTxt=t=>`${t.night} night · ${t.sun} Sun · ${t.spr} spread`;
-const totHTML=t=>{const p=pay(t);return`<div class="big"><span>Regular hours</span><b>${dec(t.reg)}</b></div><div class="o"><span>Overtime ×1.5</span><b>${dec(t.ot)}</b><small>${t.wot?dec(t.wot)+' weekly':'&nbsp;'}</small></div><div class="o"><span>Holiday worked ×1.5</span><b>${dec(t.hol)}</b></div><div><span>Holiday pay (off)</span><b>${dec(t.holOff)}</b></div><div><span>Premiums</span><b>${t.night+t.sun+t.spr}</b><small>${premTxt(t)}</small></div><div><span>${p?'Est. gross':'Days · km'}</span><b>${p?money(p):t.days+' · '+kmf(t.km)}</b>${p?`<small>Reg ${money(t.regPay)} · OT ${money(t.otPay)}</small>`:''}</div><div><span>Hours worked</span><b>${dec(t.onDuty)}</b><small>${t.days} days · ${kmf(t.km)} km</small></div>`};
+const totHTML=t=>{const p=pay(t);return`<div class="big"><span>Regular hours</span><b>${dec(t.reg)}</b></div><div class="o"><span>Overtime ×1.5</span><b>${dec(t.ot)}</b><small>${t.wot?dec(t.wot)+' weekly':'&nbsp;'}</small></div><div class="o"><span>Holiday worked ×${num(S.holMult)||1.5}</span><b>${dec(t.hol)}</b></div><div><span>Holiday pay (off)</span><b>${dec(t.holOff)}</b></div><div><span>Premiums</span><b>${t.night+t.sun+t.spr}</b><small>${premTxt(t)}</small></div><div><span>${p?'Est. gross':'Days · km'}</span><b>${p?money(p):t.days+' · '+kmf(t.km)}</b>${p?`<small>Reg ${money(t.regPay)} · OT ${money(t.otPay)}</small>`:''}</div><div><span>Hours worked</span><b>${dec(t.onDuty)}</b><small>${t.days} days · ${kmf(t.km)} km</small></div>`};
 const tagsFor=(e,c)=>e.kind==='holoff'?`<span class="tag h">Holiday off</span>`:`<span class="tag ${e.type==='split'?'s':''}">${e.type==='split'?'Split':'Straight'}</span>${e.run?`<span class="tag">Crew ${esc(e.run)}</span>`:''}${c.holName?`<span class="tag h">${esc(c.holName)}</span>`:''}${e.dayOff?`<span class="tag h">Day off</span>`:''}${defects(e).length?'<span class="tag h">Defect</span>':''}${c.night?'<span class="tag">Night</span>':''}${c.sun?'<span class="tag">Sun</span>':''}${c.spr?'<span class="tag">Spread</span>':''}`;
 function drawPeriod(){
   const r=pRange(pIdx),list=inRange(r.start,r.end),t=sum(list);
@@ -623,7 +627,7 @@ const openRow=ev=>{const tr=ev.target.closest('tr[data-d]');if(tr){location.hash
 $('pTable').addEventListener('click',openRow);$('pTable').addEventListener('keydown',ev=>{if(ev.key==='Enter')openRow(ev)});
 $('pPrev').onclick=()=>{pIdx--;drawPeriod()};$('pNext').onclick=()=>{pIdx++;drawPeriod()};$('pToday').onclick=()=>{pIdx=pIndex(todayStr());drawPeriod()};
 
-function totalLines(t){const p=pay(t);return[`Hours worked: ${dec(t.onDuty)} h`,`Regular: ${dec(t.reg)} h`,`Overtime (x1.5): ${dec(t.ot)} h${t.wot?' (incl. '+dec(t.wot)+' weekly)':''}`,`Holiday worked (x1.5): ${dec(t.hol)} h   Holiday pay (off): ${dec(t.holOff)} h`,`Premiums: ${premTxt(t)}`,`Days worked: ${t.days}   Kilometres: ${kmf(t.km)}`,...(p?[`Regular pay: ${money(t.regPay)}   Overtime pay: ${money(t.otPay)}${t.holPay?'   Holiday pay: '+money(t.holPay):''}${t.premPay?'   Premiums: '+money(t.premPay):''}`,`Estimated gross: ${money(p)}`]:[])]}
+function totalLines(t){const p=pay(t);return[`Hours worked: ${dec(t.onDuty)} h`,`Regular: ${dec(t.reg)} h`,`Overtime (x1.5): ${dec(t.ot)} h${t.wot?' (incl. '+dec(t.wot)+' weekly)':''}`,`Holiday worked (x${num(S.holMult)||1.5}): ${dec(t.hol)} h   Holiday pay (off): ${dec(t.holOff)} h`,`Premiums: ${premTxt(t)}`,`Days worked: ${t.days}   Kilometres: ${kmf(t.km)}`,...(p?[`Regular pay: ${money(t.regPay)}   Overtime pay: ${money(t.otPay)}${t.holPay?'   Holiday pay: '+money(t.holPay):''}${t.premPay?'   Premiums: '+money(t.premPay):''}`,`Estimated gross: ${money(p)}`]:[])]}
 function periodText(i){
   const r=pRange(i),list=inRange(r.start,r.end);
   const lines=[`Pay period ${fd(r.start,{weekday:'short',month:'short',day:'numeric'})} – ${fd(r.end,{weekday:'short',month:'short',day:'numeric',year:'numeric'})} (payday ${fd(r.pay,{month:'short',day:'numeric'})})`,''];
@@ -639,7 +643,7 @@ function entriesCSV(list){
   const rows=[['Date','Pay period','Payday','Day','Shift','Day off worked','Crew','Sched report','Sched finish','Crew value','Bus','Start','End','Start km','Stop km','km','Defect','Reports min','Hours worked h','Regular h','OT h','Weekly OT h (in OT)','Holiday worked h','Holiday pay h','Night prem','Sunday prem','Spread prem','Holiday','Rate $/h','Rate edited','Regular pay $','OT pay $','Holiday pay $','Premium pay $','Est. day pay $','Note']];
   list.forEach(e=>{const c=C[e.date],r=pRange(pIndex(e.date)),ps=e.kind==='holoff'||!e.pieces||!e.pieces.length?[{}]:e.pieces;
     ps.forEach((p,j)=>{const a=parseFloat(p.kmStart),b=parseFloat(p.kmEnd),f=!j;
-      rows.push([e.date,r.start+' to '+r.end,r.pay,e.kind==='holoff'?'Holiday off':'Worked',e.kind==='holoff'?'':e.type==='split'?'Split':'Straight',e.dayOff?'Yes':'',e.run||'',e.schedStart||'',e.schedEnd||'',e.crewValue||'',p.bus||'',p.start||'',p.end||'',p.kmStart||'',p.kmEnd||'',isFinite(a)&&isFinite(b)?Math.round((b-a)*10)/10:'',p.defect||'',
+      rows.push([e.date,r.start+' to '+r.end,r.pay,({reg:'Regular day',off:'Day off worked',hol:'Holiday worked',holoff:'Holiday off'})[e.dayType||(e.kind==='holoff'?'holoff':e.dayOff?'off':c.holName?'hol':'reg')],e.kind==='holoff'?'':e.type==='split'?'Split':'Straight',e.dayOff?'Yes':'',e.run||'',e.schedStart||'',e.schedEnd||'',e.crewValue||'',p.bus||'',p.start||'',p.end||'',p.kmStart||'',p.kmEnd||'',isFinite(a)&&isFinite(b)?Math.round((b-a)*10)/10:'',p.defect||'',
         f?c.rep||'':'',f?dec(c.onDuty):'',f?dec(c.reg):'',f?dec(c.ot):'',f?dec(c.wot):'',f?dec(c.hol):'',f?dec(c.holOff):'',f?c.night:'',f?c.sun:'',f?c.spr:'',f?c.holName:'',f?(c.rate||''):'',f&&c.rateEdited?'Yes':'',f&&c.pay?c.regPay.toFixed(2):'',f&&c.pay?c.otPay.toFixed(2):'',f&&c.pay?c.holPay.toFixed(2):'',f&&c.pay?c.premPay.toFixed(2):'',f&&c.pay?c.pay.toFixed(2):'',f?e.note||'':''])})});
   return rows.map(r=>r.map(csvCell).join(',')).join('\n');
 }
@@ -673,7 +677,7 @@ $('yCopy').onclick=()=>{
 $('allCsv').onclick=()=>save('shifts-all-entries.csv',entriesCSV(Object.values(entries).sort((a,b)=>a.date<b.date?-1:1)),$('yMsg'));
 
 /* ---------- pay rules ---------- */
-const RF={sAnchor:'anchor',sLag:'lag',sDaily:'dailyOtH',sWeek:'weekOtH',sDelay:'delay',sNight:'night',sSun:'sun',sSpr:'spr',sSprH:'sprH',sHolExtra:'holExtra',sHolOff:'holOffH'};
+const RF={sAnchor:'anchor',sLag:'lag',sDaily:'dailyOtH',sWeek:'weekOtH',sDelay:'delay',sNight:'night',sSun:'sun',sSpr:'spr',sSprH:'sprH',sHolExtra:'holExtra',sHolOff:'holOffH',sHolMult:'holMult'};
 function drawRates(){
   const today=todayStr(),cur=rateEntry(today),list=[...(S.rates||[])].sort((a,b)=>(a.from||'')<(b.from||'')?1:-1);
   $('rateList').innerHTML=list.length?list.map(r=>{const i=S.rates.indexOf(r);return`<li class="${r===cur?'cur':''}"><b>${esc(money(num(r.rate)))}/h</b><span>${r.from?'from '+esc(fd(r.from,{month:'short',day:'numeric',year:'numeric'})):'from the start of your records'}${r===cur?' · current':(r.from>today?' · upcoming':'')}</span><button type="button" class="btn danger" data-rr="${i}" style="min-height:36px;padding:4px 10px">Remove</button></li>`}).join(''):'<li><span>No pay rate yet. Add one to see pay estimates.</span></li>';
